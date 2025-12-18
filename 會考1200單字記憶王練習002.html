@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>壯圍國中 - 會考1200單字記憶王</title>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Fredoka:wght@500;600&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #FEF9C3; /* Yellow-100 base for school theme */
+            overscroll-behavior: none;
+        }
+        .eng-font {
+            font-family: 'Fredoka', sans-serif;
+        }
+        .card-shadow {
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+        }
+        /* Custom Animations */
+        @keyframes popIn {
+            0% { transform: scale(0.8); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0px); }
+        }
+        .animate-float {
+            animation: float 3s ease-in-out infinite;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .animate-shake {
+            animation: shake 0.5s ease-in-out;
+        }
+        /* Shine effect for rewards */
+        .shine-effect {
+            position: relative;
+            overflow: hidden;
+        }
+        .shine-effect::after {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(to bottom right, rgba(255,255,255,0) 0%, rgba(255,255,255,0.1) 40%, rgba(255,255,255,0.3) 50%, rgba(255,255,255,0.1) 60%, rgba(255,255,255,0) 100%);
+            transform: rotate(30deg);
+            animation: shine 3s infinite;
+        }
+        @keyframes shine {
+            0% { transform: translateX(-100%) rotate(30deg); }
+            100% { transform: translateX(100%) rotate(30deg); }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // ==========================================
+        //  👇 老師設定區 👇
+        // ==========================================
+        const APP_CONFIG = {
+            schoolName: "壯圍國中",
+
+            // 1. 校徽圖片 (請填入圖片網址)
+            logoUrl: "https://2blog.ilc.edu.tw/wp-content/uploads/sites/1364/21502/previews/21502-1327637.gif", 
+            
+            // 2. 自訂鼓勵圖片清單
+            customRewardUrls: [
+                "https://i.meee.com.tw/zJlQyVk.jpg", 
+                "https://i.meee.com.tw/KGHp2Ds.jpg",
+                "https://i.meee.com.tw/aoe8KG6.jpg", 
+                "https://i.meee.com.tw/gPO0XLe.jpg",               
+                "https://i.meee.com.tw/xKTOAcu.jpg"
+            ], 
+        };
+        
+        // 關卡順序設定
+        const LEVEL_SEQUENCE = [5, 8, 10, 20, 30, 40, 50, 80, 100];
+
+        // ==========================================
+
+        // --- 0. Icon Components (定義 SVG 圖示) ---
+        const Icon = ({ children, size = 24, className = "", viewBox="0 0 24 24" }) => (
+            <svg 
+                xmlns="http://www.w3.org/2000/svg" 
+                width={size} 
+                height={size} 
+                viewBox={viewBox} 
+                fill="none" 
+                stroke="currentColor" 
+                strokeWidth="2" 
+                strokeLinecap="round" 
+                strokeLinejoin="round" 
+                className={className}
+            >
+                {children}
+            </svg>
+        );
+
+        // 輔助函式：強力版連結轉換
+        const processImageUrl = (url) => {
+            if (!url) return "";
+            if (url.includes("drive.google.com")) {
+                let id = "";
+                const parts = url.match(/\/d\/([-a-zA-Z0-9_]+)/);
+                if (parts && parts[1]) {
+                    id = parts[1];
+                } else {
+                    const idMatch = url.match(/id=([-a-zA-Z0-9_]+)/);
+                    if (idMatch && idMatch[1]) {
+                        id = idMatch[1];
+                    }
+                }
+                if (id) {
+                    return `https://drive.google.com/uc?export=view&id=${id}`;
+                }
+            }
+            return url;
+        };
+
+        // 校徽元件
+        const SchoolLogo = ({ size = 48, className = "" }) => {
+            const [imgError, setImgError] = useState(false);
+            
+            if (APP_CONFIG.logoUrl && APP_CONFIG.logoUrl.trim() !== "" && !imgError) {
+                return (
+                    <img 
+                        src={processImageUrl(APP_CONFIG.logoUrl)} 
+                        alt="校徽" 
+                        className={className}
+                        style={{ width: size, height: size, objectFit: 'contain' }}
+                        referrerPolicy="no-referrer"
+                        onError={() => setImgError(true)} 
+                    />
+                );
+            }
+            return (
+                <svg width={size} height={size} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className={className}>
+                     <g transform="translate(10, 5) scale(0.85)">
+                        <path 
+                            d="M 50 90 
+                               C 30 90, 10 75, 15 50 
+                               C 18 30, 35 30, 45 40 
+                               C 48 43, 42 50, 38 48 
+                               C 30 42, 28 30, 45 20
+                               C 50 15, 55 35, 60 40
+                               L 60 10 
+                               L 70 35
+                               L 85 5
+                               L 85 40
+                               L 95 20
+                               L 85 60
+                               C 80 85, 65 90, 50 90 Z"
+                            fill="#84CC16" 
+                            stroke="#166534" 
+                            strokeWidth="4" 
+                            strokeLinecap="round" 
+                            strokeLinejoin="round"
+                        />
+                         <path d="M 45 40 C 40 35, 25 35, 22 50 C 20 65, 35 80, 50 80" stroke="#166534" strokeWidth="3" strokeLinecap="round" fill="none" opacity="0.4"/>
+                     </g>
+                </svg>
+            );
+        };
+
+        const Volume2 = (props) => (
+            <Icon {...props}>
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </Icon>
+        );
+
+        const Mic = (props) => (
+            <Icon {...props}>
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                <line x1="12" y1="19" x2="12" y2="23"></line>
+                <line x1="8" y1="23" x2="16" y2="23"></line>
+            </Icon>
+        );
+
+        const ArrowRight = (props) => (
+            <Icon {...props}>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+                <polyline points="12 5 19 12 12 19"></polyline>
+            </Icon>
+        );
+
+        const Star = (props) => (
+            <Icon {...props}>
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+            </Icon>
+        );
+
+        const Trophy = (props) => (
+            <Icon {...props}>
+                <path d="M8 21h8a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1v1a2 2 0 0 0 2 2z"></path>
+                <path d="M17 21v-2a1 1 0 0 0-1-1v-4a5 5 0 0 0-5-5H6a5 5 0 0 0-5 5v4a1 1 0 0 0-1 1v2"></path>
+                <path d="M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"></path>
+                <path d="M19 4v6a5 5 0 0 1-10 0V4"></path>
+            </Icon>
+        );
+        
+        const Award = (props) => (
+            <Icon {...props}>
+                <circle cx="12" cy="8" r="7"></circle>
+                <polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"></polyline>
+            </Icon>
+        );
+
+        const Zap = (props) => (
+            <Icon {...props}>
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+            </Icon>
+        );
+
+        const ThumbsUp = (props) => (
+            <Icon {...props}>
+                <path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path>
+            </Icon>
+        );
+
+        const CheckCircle = (props) => (
+            <Icon {...props}>
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+            </Icon>
+        );
+
+        const RefreshCw = (props) => (
+            <Icon {...props}>
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <polyline points="1 20 1 14 7 14"></polyline>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+            </Icon>
+        );
+
+        const Lock = (props) => (
+            <Icon {...props}>
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </Icon>
+        );
+
+        const XCircle = (props) => (
+            <Icon {...props}>
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="15" y1="9" x2="9" y2="15"></line>
+                <line x1="9" y1="9" x2="15" y2="15"></line>
+            </Icon>
+        );
+
+        // --- 1. 資料庫 (範例 20 個單字，老師可依此格式擴充至 1200 個) ---
+        const vocabularyDatabase = [
+            { id: 1, word: "ability", phonetic: "/əˈbɪləti/", chinese: "能力", sentence: "He has the ability to learn quickly.", sentence_zh: "他有學習很快的能力。" },
+            { id: 2, word: "abroad", phonetic: "/əˈbrɔːd/", chinese: "在國外", sentence: "They plan to go abroad for vacation.", sentence_zh: "他們計畫去國外度假。" },
+            { id: 3, word: "accept", phonetic: "/əkˈsɛpt/", chinese: "接受", sentence: "Please accept my apology.", sentence_zh: "請接受我的道歉。" },
+            { id: 4, word: "accident", phonetic: "/ˈæksədənt/", chinese: "意外", sentence: "The car accident happened yesterday.", sentence_zh: "那場車禍發生在昨天。" },
+            { id: 5, word: "achieve", phonetic: "/əˈtʃiːv/", chinese: "達成", sentence: "Work hard to achieve your goals.", sentence_zh: "努力工作以達成你的目標。" },
+            { id: 6, word: "across", phonetic: "/əˈkrɔːs/", chinese: "穿過", sentence: "Be careful when you walk across the street.", sentence_zh: "穿越馬路時要小心。" },
+            { id: 7, word: "action", phonetic: "/ˈækʃən/", chinese: "行動", sentence: "Action speaks louder than words.", sentence_zh: "坐而言不如起而行。" },
+            { id: 8, word: "activity", phonetic: "/ækˈtɪvəti/", chinese: "活動", sentence: "Reading is a quiet activity.", sentence_zh: "閱讀是一項安靜的活動。" },
+            { id: 9, word: "actually", phonetic: "/ˈæktʃuəli/", chinese: "事實上", sentence: "Actually, I don't know him well.", sentence_zh: "事實上，我不太認識他。" },
+            { id: 10, word: "addition", phonetic: "/əˈdɪʃən/", chinese: "增加", sentence: "In addition to math, I like English.", sentence_zh: "除了數學，我也喜歡英文。" },
+            { id: 11, word: "address", phonetic: "/əˈdrɛs/", chinese: "地址", sentence: "What is your email address?", sentence_zh: "你的電子郵件地址是什麼？" },
+            { id: 12, word: "admire", phonetic: "/ədˈmaɪr/", chinese: "欽佩", sentence: "I admire his courage.", sentence_zh: "我欽佩他的勇氣。" },
+            { id: 13, word: "admit", phonetic: "/ədˈmɪt/", chinese: "承認", sentence: "He admitted his mistake.", sentence_zh: "他承認了他的錯誤。" },
+            { id: 14, word: "adopt", phonetic: "/əˈdɑːpt/", chinese: "領養；採用", sentence: "They decided to adopt a puppy.", sentence_zh: "他們決定領養一隻小狗。" },
+            { id: 15, word: "adult", phonetic: "/əˈdʌlt/", chinese: "成人", sentence: "Adults pay full price for tickets.", sentence_zh: "成人買票要付全額。" },
+            { id: 16, word: "advance", phonetic: "/ədˈvæns/", chinese: "前進；進步", sentence: "Technology advances very fast.", sentence_zh: "科技進步得非常快。" },
+            { id: 17, word: "advantage", phonetic: "/ədˈvæntɪdʒ/", chinese: "優點；優勢", sentence: "One advantage of living here is the fresh air.", sentence_zh: "住這裡的一個優點是空氣新鮮。" },
+            { id: 18, word: "advertisement", phonetic: "/ˌædvərˈtaɪzmənt/", chinese: "廣告", sentence: "I saw an advertisement for a new phone.", sentence_zh: "我看到一則新手機的廣告。" },
+            { id: 19, word: "advice", phonetic: "/ədˈvaɪs/", chinese: "建議", sentence: "Can you give me some advice?", sentence_zh: "你可以給我一些建議嗎？" },
+            { id: 20, word: "advise", phonetic: "/ədˈvaɪz/", chinese: "建議(動詞)", sentence: "My teacher advised me to study harder.", sentence_zh: "我的老師建議我更努力讀書。" }
+        ];
+
+        // --- 2. 輔助功能函式 ---
+
+        // 改良版 TTS 語音播放
+        const speakText = (text, lang = 'en-US') => {
+            if (!('speechSynthesis' in window)) {
+                alert("抱歉，您的瀏覽器不支援語音播放功能。");
+                return;
+            }
+            
+            // 取消目前正在播放的，避免重疊
+            window.speechSynthesis.cancel();
+
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = lang;
+            utterance.rate = 0.7; // 語速
+
+            // 嘗試解決部分裝置發音不出來的問題：確保 Voice 載入
+            const voices = window.speechSynthesis.getVoices();
+            if (voices.length > 0) {
+                // 嘗試尋找對應語言的聲音，優先找 Google 或 Microsoft 的聲音
+                const preferredVoice = voices.find(v => 
+                    (v.lang === lang || v.lang.replace('_', '-') === lang) && 
+                    (v.name.includes("Google") || v.name.includes("Microsoft") || v.name.includes("Siri"))
+                );
+                if (preferredVoice) utterance.voice = preferredVoice;
+            }
+
+            utterance.onerror = (e) => {
+                console.error("語音播放錯誤:", e);
+                // 不跳出 Alert 干擾使用者，只在 Console 紀錄
+            };
+
+            window.speechSynthesis.speak(utterance);
+        };
+
+        // --- 3. React 元件 ---
+
+        // 3.1 歡迎畫面 (Mode Selection)
+        const WelcomeScreen = ({ onStart, maxUnlockedLevel }) => {
+            const counts = LEVEL_SEQUENCE;
+
+            return (
+                <div className="flex flex-col items-center justify-center min-h-screen p-4 text-center bg-yellow-50">
+                    <div className="mb-8 animate-pop">
+                        <div className="bg-yellow-300 w-32 h-32 rounded-full flex items-center justify-center mx-auto mb-6 border-4 border-green-700 shadow-xl relative overflow-hidden">
+                            {/* School Logo */}
+                            <SchoolLogo size={90} className="text-green-700" />
+                        </div>
+                        <h1 className="text-4xl font-bold text-green-800 tracking-wide mb-2">{APP_CONFIG.schoolName}</h1>
+                        <h2 className="text-2xl font-bold text-green-600">會考1200單字記憶王</h2>
+                        <p className="text-green-800/60 mt-2 text-sm font-medium">Empowering Chuangwei students, witnessing limitless possibilities</p>
+                    </div>
+
+                    <div className="w-full max-w-lg bg-white rounded-3xl shadow-xl p-8 card-shadow border-2 border-yellow-100">
+                        <h3 className="text-xl font-bold text-gray-700 mb-6 flex items-center justify-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-green-500"></span>
+                            請選擇今天的練習題數
+                            <span className="w-2 h-2 rounded-full bg-green-500"></span>
+                        </h3>
+                        <p className="text-sm text-gray-500 mb-4">完成當前關卡以解鎖下一級！</p>
+                        <div className="grid grid-cols-3 gap-4">
+                            {counts.map(count => {
+                                const isLocked = count > maxUnlockedLevel;
+                                return (
+                                    <button
+                                        key={count}
+                                        onClick={() => !isLocked && onStart(count)}
+                                        disabled={isLocked}
+                                        className={`py-4 px-2 rounded-2xl font-bold transition-all transform border-2 shadow-sm relative overflow-hidden
+                                            ${isLocked 
+                                                ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed' 
+                                                : 'bg-yellow-100 hover:bg-green-500 hover:text-white text-green-800 border-yellow-200 hover:border-green-500 active:scale-95'
+                                            }`}
+                                    >
+                                        {isLocked && (
+                                            <div className="absolute inset-0 flex items-center justify-center bg-gray-100/80">
+                                                <Lock size={20} className="text-gray-400" />
+                                            </div>
+                                        )}
+                                        {count} 題
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                    
+                    <footer className="mt-12 text-green-800/40 text-xs font-bold">
+                        © 2025 Chuangwei Junior High School English Dept.
+                    </footer>
+                </div>
+            );
+        };
+
+        // 3.2 獎勵卡片 (Reward Card)
+        const RewardCard = ({ onRestart, completionCount, isSpecial, unlockedLevel }) => {
+            const standardCards = [
+                { title: "太棒了!", color: "bg-red-400", type: 'icon', icon: <Star size={64} className="text-yellow-300 fill-current" />, msg: "單字量大爆發！" },
+                { title: "超強記憶!", color: "bg-blue-400", type: 'icon', icon: <Zap size={64} className="text-yellow-300 fill-current" />, msg: "大腦全速運轉中！" },
+                { title: "完美挑戰!", color: "bg-purple-400", type: 'icon', icon: <Trophy size={64} className="text-yellow-300 fill-current" />, msg: "你是壯圍之光！" },
+                { title: "繼續保持!", color: "bg-green-500", type: 'icon', icon: <ThumbsUp size={64} className="text-white fill-current" />, msg: "會考A++在等你！" },
+                { title: "任務達成!", color: "bg-orange-400", type: 'icon', icon: <Award size={64} className="text-white fill-current" />, msg: "今天的你也進步了！" }
+            ];
+
+            const [randomCard, setRandomCard] = useState(null);
+            const [imageError, setImageError] = useState(false);
+            const [errorMsg, setErrorMsg] = useState("");
+
+            useEffect(() => {
+                let cardPool = [];
+                const customUrls = APP_CONFIG.customRewardUrls || [];
+                const hasCustomImages = customUrls.some(u => u && u.trim() !== "");
+
+                // 判斷是否為特別時刻 (由 App 元件傳入 isSpecial)
+                if (isSpecial && hasCustomImages) {
+                    customUrls.forEach(url => {
+                        if (url && url.trim() !== "") {
+                            let finalUrl = processImageUrl(url);
+                            if (url.includes("meee.com.tw") && !url.match(/\.(jpeg|jpg|gif|png)$/i)) {
+                                finalUrl = url + ".jpg"; 
+                            }
+
+                            cardPool.push({
+                                title: "WOW! 特別獎勵!",
+                                color: "bg-pink-500",
+                                type: 'image',
+                                src: finalUrl,
+                                msg: `太強了！這是你第 ${completionCount} 次過關！`
+                            });
+                        }
+                    });
+                } else {
+                    cardPool = [...standardCards];
+                }
+
+                if (cardPool.length === 0) cardPool = [...standardCards];
+
+                const card = cardPool[Math.floor(Math.random() * cardPool.length)];
+                setRandomCard(card);
+                setImageError(false);
+                setErrorMsg("");
+                speakText(`Good job! ${card.title}`, 'zh-TW');
+            }, [completionCount, isSpecial]);
+
+            if (!randomCard) return null;
+
+            return (
+                <div className="flex flex-col items-center justify-center min-h-screen p-4 bg-yellow-50">
+                    <div className={`w-full max-w-xs ${randomCard.color} rounded-3xl p-8 text-center text-white shadow-2xl animate-pop shine-effect relative border-4 border-white/30`}>
+                        <div className="absolute top-4 right-4 opacity-50">
+                            <Star size={20} />
+                        </div>
+                        <div className="mb-6 animate-float flex justify-center items-center h-40">
+                            {randomCard.type === 'image' && !imageError ? (
+                                <img 
+                                    src={randomCard.src} 
+                                    alt="Reward" 
+                                    className="max-h-full max-w-full object-contain rounded-xl shadow-md bg-white p-1"
+                                    referrerPolicy="no-referrer"
+                                    onError={() => {
+                                        console.log("Reward image failed to load:", randomCard.src);
+                                        setImageError(true);
+                                        setErrorMsg("圖片讀取失敗，請檢查網址");
+                                    }}
+                                />
+                            ) : (
+                                randomCard.type === 'image' ? 
+                                (
+                                    <div className="flex flex-col items-center">
+                                        <ThumbsUp size={80} className="text-white mb-2" />
+                                        {errorMsg && <span className="text-xs bg-red-600 text-white px-2 py-1 rounded">{errorMsg}</span>}
+                                    </div>
+                                ) 
+                                : randomCard.icon
+                            )}
+                        </div>
+                        <h2 className="text-3xl font-black mb-2 tracking-wider">{randomCard.title}</h2>
+                        <div className="bg-white/20 rounded-lg p-2 mb-6">
+                            <p className="font-medium text-lg">{randomCard.msg}</p>
+                        </div>
+                        
+                        <div className="space-y-2 mb-6">
+                            <p className="text-sm opacity-90 bg-black/10 inline-block px-3 py-1 rounded-full">
+                                目前累積通關次數：{completionCount}
+                            </p>
+                            <p className="text-sm font-bold text-white bg-green-600/50 px-3 py-1 rounded-full">
+                                目前解鎖等級：{unlockedLevel} 題
+                            </p>
+                        </div>
+                        
+                        <button 
+                            onClick={onRestart}
+                            className="w-full bg-white text-gray-800 font-bold py-3 rounded-xl shadow-lg hover:bg-gray-100 flex items-center justify-center gap-2 transition-transform active:scale-95"
+                        >
+                            <RefreshCw size={20} /> 再練一次
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        // 3.3 練習主畫面 (Quiz Screen)
+        const QuizScreen = ({ totalQuestions, onFinish, onHome }) => {
+            const [questions, setQuestions] = useState([]);
+            const [currentIndex, setCurrentIndex] = useState(0);
+            const [showAnswer, setShowAnswer] = useState(false);
+            const [userInput, setUserInput] = useState("");
+            const [isListening, setIsListening] = useState(false);
+            
+            // 英文發音練習狀態 (改為單純回饋，不鎖定)
+            const [englishFeedback, setEnglishFeedback] = useState('idle'); // idle, listening, processing, correct, incorrect
+            const [practiceStatus, setPracticeStatus] = useState("試著唸唸看");
+
+            useEffect(() => {
+                let pool = [...vocabularyDatabase];
+                while(pool.length < totalQuestions && pool.length > 0) {
+                    pool = [...pool, ...vocabularyDatabase];
+                }
+                const shuffled = pool.sort(() => 0.5 - Math.random());
+                setQuestions(shuffled.slice(0, totalQuestions));
+            }, [totalQuestions]);
+
+            const currentQ = questions[currentIndex];
+
+            // 處理中文語音輸入 (直接存取語意)
+            const handleSpeechInput = () => {
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+                if (!SpeechRecognition) {
+                    alert("您的瀏覽器不支援語音輸入，請使用 Chrome (電腦/Android) 或 Safari (iOS)。\n如果在 APP 內開啟，請切換至瀏覽器。");
+                    return;
+                }
+
+                try {
+                    const recognition = new SpeechRecognition();
+                    recognition.lang = 'zh-TW';
+                    recognition.interimResults = false;
+                    recognition.maxAlternatives = 1;
+                    
+                    setIsListening(true);
+                    
+                    recognition.onresult = (event) => {
+                        const transcript = event.results[0][0].transcript;
+                        setUserInput(transcript); // 1. 直接存取語意
+                        setIsListening(false);
+                    };
+
+                    recognition.onerror = (event) => {
+                        console.error("語音辨識錯誤:", event.error);
+                        setIsListening(false);
+                        let msg = "聽不清楚，請再試一次";
+                        if (event.error === 'not-allowed') msg = "請允許麥克風權限";
+                        alert("語音輸入錯誤: " + msg);
+                    };
+                    
+                    recognition.onend = () => setIsListening(false);
+                    
+                    recognition.start();
+                } catch (e) {
+                    alert("無法啟動語音辨識，請確認環境支援 HTTPS。");
+                    setIsListening(false);
+                }
+            };
+
+            // 處理英文發音練習 (改為視覺回饋機制)
+            const handleEnglishPractice = () => {
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+                if (!SpeechRecognition) {
+                    alert("您的瀏覽器不支援語音輸入，請使用 Chrome (電腦/Android) 或 Safari (iOS)。");
+                    return;
+                }
+
+                try {
+                    const recognition = new SpeechRecognition();
+                    recognition.lang = 'en-US'; 
+                    recognition.interimResults = false;
+                    recognition.maxAlternatives = 1;
+                    
+                    setEnglishFeedback('listening');
+                    setPracticeStatus("請唸出單字...");
+                    
+                    recognition.onresult = (event) => {
+                        const transcript = event.results[0][0].transcript;
+                        setEnglishFeedback('processing');
+                        
+                        // 1. 接收語音暫存後台 (transcript 變數即為暫存)
+                        // 2. 比對發音
+                        const isCorrect = transcript.toLowerCase().trim() === currentQ.word.toLowerCase().trim();
+                        
+                        // 3. 給予視覺提示
+                        if (isCorrect) {
+                            setEnglishFeedback('correct');
+                            setPracticeStatus("✅ 發音正確！Good Job!");
+                        } else {
+                            setEnglishFeedback('incorrect');
+                            setPracticeStatus(`❌ 聽到: "${transcript}"，再試一次！`);
+                        }
+
+                        // 4. 比對完後自動刪除後台音檔 (JS 中的 transcript 變數在函式結束後自然釋放，並重置狀態)
+                        setTimeout(() => {
+                            if(isCorrect) setEnglishFeedback('idle'); // 答對的話過一會兒恢復，答錯保留紅字提示
+                        }, 2000);
+                    };
+
+                    recognition.onerror = (event) => {
+                        setEnglishFeedback('idle');
+                        let msg = "無法辨識，請大聲一點再試一次。";
+                        if (event.error === 'not-allowed') msg = "請允許麥克風權限";
+                        setPracticeStatus(msg);
+                    };
+                    
+                    recognition.onend = () => {
+                        if (englishFeedback === 'listening') setEnglishFeedback('idle');
+                    };
+                    
+                    recognition.start();
+                } catch (e) {
+                    setPracticeStatus("環境不支援語音辨識");
+                    setEnglishFeedback('idle');
+                }
+            };
+
+            const handleCheck = () => {
+                setShowAnswer(true);
+                setTimeout(() => {
+                    speakText(currentQ.sentence);
+                }, 500);
+            };
+
+            const handleNext = () => {
+                if (currentIndex < questions.length - 1) {
+                    setCurrentIndex(prev => prev + 1);
+                    setShowAnswer(false);
+                    setUserInput("");
+                    setEnglishFeedback('idle');
+                    setPracticeStatus("試著唸唸看");
+                } else {
+                    onFinish();
+                }
+            };
+
+            const handlePlayWord = () => speakText(currentQ.word);
+            const handlePlaySentence = () => speakText(currentQ.sentence);
+
+            if (!currentQ) return <div className="p-10 text-center text-green-700">準備題目中...</div>;
+
+            const progress = ((currentIndex + 1) / totalQuestions) * 100;
+
+            return (
+                <div className="min-h-screen bg-yellow-50 flex flex-col">
+                    {/* Header */}
+                    <div className="bg-white/80 backdrop-blur-md p-4 shadow-sm flex justify-between items-center sticky top-0 z-10 border-b border-green-100">
+                        <div className="flex items-center gap-3">
+                            <SchoolLogo size={36} />
+                            <div>
+                                <div className="text-xs font-bold text-green-600">{APP_CONFIG.schoolName}</div>
+                                <div className="font-bold text-gray-700 text-sm">第 {currentIndex + 1} / {totalQuestions} 題</div>
+                            </div>
+                        </div>
+                        <button onClick={onHome} className="px-4 py-2 rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 text-sm font-bold transition-colors">
+                            離開
+                        </button>
+                    </div>
+
+                    {/* Progress Bar */}
+                    <div className="w-full bg-gray-200 h-2">
+                        <div className="bg-green-500 h-2 transition-all duration-300" style={{ width: `${progress}%` }}></div>
+                    </div>
+
+                    {/* Main Content */}
+                    <div className="flex-1 p-4 max-w-2xl mx-auto w-full flex flex-col gap-4">
+                        
+                        {/* 英文單字卡 & 發音練習區 */}
+                        <div className="bg-white rounded-3xl shadow-lg p-8 text-center relative overflow-hidden border-2 border-yellow-100">
+                            <div className="absolute top-0 left-0 w-3 h-full bg-green-500"></div>
+                            <h2 className="text-5xl eng-font font-bold text-gray-800 mb-3 tracking-wide">{currentQ.word}</h2>
+                            <p className="text-gray-400 mb-6 eng-font text-xl">{currentQ.phonetic}</p>
+                            
+                            <div className="flex justify-center gap-3 mb-4">
+                                <button 
+                                    onClick={handlePlayWord}
+                                    className="bg-green-50 hover:bg-green-100 text-green-700 px-5 py-3 rounded-full transition-colors inline-flex items-center gap-2 font-bold"
+                                >
+                                    <Volume2 size={24} /> <span className="text-base">聽發音</span>
+                                </button>
+                                
+                                <button 
+                                    onClick={handleEnglishPractice}
+                                    className={`px-5 py-3 rounded-full transition-colors inline-flex items-center gap-2 font-bold relative
+                                        ${englishFeedback === 'listening' ? 'bg-red-100 text-red-600 border border-red-300' : 'bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200'}
+                                    `}
+                                >
+                                    <Mic size={24} className={englishFeedback === 'listening' ? "animate-pulse" : ""} /> 
+                                    <span className="text-base">{englishFeedback === 'listening' ? "聆聽中..." : "唸英文"}</span>
+                                    
+                                    {/* 視覺回饋圖示 */}
+                                    {englishFeedback === 'correct' && (
+                                        <div className="absolute -top-2 -right-2 bg-green-500 text-white rounded-full p-1 shadow-lg animate-pop">
+                                            <CheckCircle size={20} />
+                                        </div>
+                                    )}
+                                    {englishFeedback === 'incorrect' && (
+                                        <div className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 shadow-lg animate-shake">
+                                            <XCircle size={20} />
+                                        </div>
+                                    )}
+                                </button>
+                            </div>
+
+                            {/* 發音練習狀態提示 */}
+                            <div className="bg-gray-50 rounded-xl p-3 inline-block min-w-[200px]">
+                                <p className={`text-sm font-bold ${englishFeedback === 'correct' ? "text-green-600" : (englishFeedback === 'incorrect' ? "text-red-500" : "text-gray-500")}`}>
+                                    {practiceStatus}
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* 互動輸入區 (已無鎖定限制，可直接輸入) */}
+                        {!showAnswer && (
+                            <div className="rounded-3xl shadow-lg p-6 flex flex-col gap-4 border-2 transition-all duration-500 bg-white border-yellow-100">
+                                
+                                <label className="text-green-800 font-bold text-lg">請輸入或說出中文意思：</label>
+                                <div className="flex gap-2">
+                                    <input 
+                                        type="text" 
+                                        value={userInput}
+                                        onChange={(e) => setUserInput(e.target.value)}
+                                        placeholder="例如：蘋果..."
+                                        className="flex-1 border-2 border-gray-200 rounded-2xl px-5 py-4 text-xl focus:border-green-400 outline-none transition-colors"
+                                    />
+                                    <button 
+                                        onClick={handleSpeechInput}
+                                        className={`p-4 rounded-2xl border-2 transition-colors ${isListening ? 'bg-red-100 border-red-400 text-red-500 animate-pulse' : 'bg-gray-50 border-gray-200 text-gray-500 hover:bg-green-50 hover:text-green-600'}`}
+                                    >
+                                        <Mic size={28} />
+                                    </button>
+                                </div>
+                                <button 
+                                    onClick={handleCheck}
+                                    className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-4 rounded-2xl shadow-md mt-2 text-xl transition-transform active:scale-98"
+                                >
+                                    檢查答案
+                                </button>
+                            </div>
+                        )}
+
+                        {/* 答案與例句區 (顯示答案後) */}
+                        {showAnswer && (
+                            <div className="flex flex-col gap-4 animate-pop">
+                                {/* 正解卡 */}
+                                <div className="bg-green-50 border-l-8 border-green-500 rounded-2xl p-6 shadow-sm">
+                                    <div className="flex items-start gap-4">
+                                        <div className="bg-green-200 p-2 rounded-full text-green-700">
+                                            <CheckCircle size={28} />
+                                        </div>
+                                        <div>
+                                            <p className="text-sm text-green-700 font-bold mb-1 uppercase tracking-wider">Correct Answer</p>
+                                            <p className="text-3xl font-black text-gray-800">{currentQ.chinese}</p>
+                                            <div className="mt-3 text-gray-500 text-sm bg-white/60 p-2 rounded-lg inline-block">
+                                                您的回答: <span className="font-bold text-gray-700">{userInput || "(未輸入)"}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* 例句卡 */}
+                                <div className="bg-yellow-50 border-l-8 border-yellow-400 rounded-2xl p-6 shadow-sm">
+                                    <div className="flex justify-between items-center mb-3">
+                                        <p className="text-sm text-yellow-700 font-bold uppercase tracking-wider bg-yellow-200 px-2 py-1 rounded">Example</p>
+                                        <button onClick={handlePlaySentence} className="bg-yellow-200 p-2 rounded-full text-yellow-700 hover:bg-yellow-300 transition-colors">
+                                            <Volume2 size={20} />
+                                        </button>
+                                    </div>
+                                    <p className="text-xl eng-font text-gray-800 mb-2 leading-relaxed font-medium">{currentQ.sentence}</p>
+                                    <p className="text-gray-600">{currentQ.sentence_zh}</p>
+                                </div>
+
+                                <button 
+                                    onClick={handleNext}
+                                    className="w-full bg-gray-800 hover:bg-gray-900 text-white font-bold py-5 rounded-2xl shadow-xl mt-2 text-xl flex items-center justify-center gap-3 transition-transform active:scale-98"
+                                >
+                                    {currentIndex === questions.length - 1 ? "完成練習！" : "下一題"} <ArrowRight size={24} />
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        // --- 4. Main App Component ---
+        const App = () => {
+            const [mode, setMode] = useState('welcome'); 
+            const [questionCount, setQuestionCount] = useState(10);
+            
+            // 讀取累積次數
+            const [completionCount, setCompletionCount] = useState(() => {
+                const saved = localStorage.getItem('zhuangwei_completion_count');
+                return saved ? parseInt(saved, 10) : 0;
+            });
+
+            // 讀取/設定下一個出現特別獎勵的目標次數 (3-5 之間的隨機數)
+            const [specialTarget, setSpecialTarget] = useState(() => {
+                const saved = localStorage.getItem('zhuangwei_special_target');
+                // 如果沒有存檔，預設隨機 3~5 次
+                return saved ? parseInt(saved, 10) : Math.floor(Math.random() * 3) + 3; 
+            });
+
+            // 讀取目前解鎖到的最大題數 (預設從 5 開始)
+            const [maxUnlockedLevel, setMaxUnlockedLevel] = useState(() => {
+                const saved = localStorage.getItem('zhuangwei_max_unlocked_level');
+                return saved ? parseInt(saved, 10) : 5;
+            });
+            
+            // 記錄這一次是否是特別時刻
+            const [isCurrentRewardSpecial, setIsCurrentRewardSpecial] = useState(false);
+
+            const startQuiz = (count) => {
+                setQuestionCount(count);
+                setMode('quiz');
+            };
+
+            const finishQuiz = () => {
+                // 1. 增加累積次數
+                const newCount = completionCount + 1;
+                setCompletionCount(newCount);
+                localStorage.setItem('zhuangwei_completion_count', newCount.toString());
+
+                // 2. 處理關卡解鎖邏輯
+                // 找到目前完成的題數在順序中的位置
+                const currentIndex = LEVEL_SEQUENCE.indexOf(questionCount);
+                if (currentIndex !== -1 && currentIndex < LEVEL_SEQUENCE.length - 1) {
+                    // 取得下一級的題數
+                    const nextLevel = LEVEL_SEQUENCE[currentIndex + 1];
+                    // 如果下一級比目前已解鎖的等級還高，就解鎖它
+                    if (nextLevel > maxUnlockedLevel) {
+                        setMaxUnlockedLevel(nextLevel);
+                        localStorage.setItem('zhuangwei_max_unlocked_level', nextLevel.toString());
+                        // 這裡可以選擇是否要跳出通知，目前先不打擾，讓學生在首頁發現驚喜
+                    }
+                }
+
+                // 3. 檢查是否達到隨機目標 (特別獎勵)
+                if (newCount >= specialTarget) {
+                    // 這次顯示特別圖片
+                    setIsCurrentRewardSpecial(true);
+                    
+                    // 計算下一個目標：目前的次數 + 隨機 3~5 次
+                    const nextGap = Math.floor(Math.random() * 3) + 3; // 隨機產生 3, 4, 或 5
+                    const nextTarget = newCount + nextGap;
+                    
+                    setSpecialTarget(nextTarget);
+                    localStorage.setItem('zhuangwei_special_target', nextTarget.toString());
+                } else {
+                    setIsCurrentRewardSpecial(false);
+                }
+                
+                setMode('reward');
+            };
+
+            const goHome = () => {
+                setMode('welcome');
+            };
+
+            return (
+                <div className="antialiased text-gray-800">
+                    {mode === 'welcome' && <WelcomeScreen onStart={startQuiz} maxUnlockedLevel={maxUnlockedLevel} />}
+                    {mode === 'quiz' && <QuizScreen totalQuestions={questionCount} onFinish={finishQuiz} onHome={goHome} />}
+                    {mode === 'reward' && <RewardCard onRestart={goHome} completionCount={completionCount} isSpecial={isCurrentRewardSpecial} unlockedLevel={maxUnlockedLevel} />}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
